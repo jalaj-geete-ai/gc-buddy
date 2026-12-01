@@ -2736,6 +2736,9 @@ function SpeakingPanel({ user }) {
   const [recordingResult, setRecordingResult] = useState(null); // "listening" | "done" | "error"
   const mediaRecorderRef = useRef(null);
   const recognitionRef = useRef(null);
+  const silenceTimerRef = useRef(null);   // fires after PAUSE_MS of no speech
+  const transcriptRef = useRef("");        // transcript accumulated across pauses
+  const finishingRef = useRef(false);      // guards against auto-restart once we stop
 
   const sentences = SPEAKING_SENTENCES[activeLevel];
   const current = sentences[currentIdx];
@@ -2757,6 +2760,39 @@ function SpeakingPanel({ user }) {
     setPracticeCount(p => ({...p, [key]: (p[key]||0)+1}));
   }
 
+  // How long the speaker may pause mid-answer before we auto-finish.
+  const PAUSE_MS = 8000;
+
+  function clearSilenceTimer() {
+    if (silenceTimerRef.current) { clearTimeout(silenceTimerRef.current); silenceTimerRef.current = null; }
+  }
+
+  function gradeTranscript(raw) {
+    const transcript = String(raw || "").toLowerCase().replace(/\s+/g, " ").trim();
+    const target = current.de.toLowerCase().trim();
+    const targetWords = target.split(/\s+/).filter(Boolean);
+    const spokenWords = transcript.split(/\s+/).filter(Boolean);
+    const matchCount = targetWords.filter(w => spokenWords.includes(w)).length;
+    const pct = targetWords.length ? Math.round((matchCount / targetWords.length) * 100) : 0;
+    let grade, color;
+    if (pct >= 85) { grade = "Excellent! 🎉"; color = "#16a34a"; }
+    else if (pct >= 60) { grade = "Good! Keep practising 👍"; color = "#ca8a04"; }
+    else { grade = "Try again — listen carefully first 🔁"; color = "#dc2626"; }
+    return { status: "done", transcript, pct, grade, color };
+  }
+
+  // Finalise the recording: grade whatever has been captured so far.
+  function finishRecording() {
+    if (finishingRef.current) return;   // already finishing — ignore repeat triggers
+    finishingRef.current = true;
+    clearSilenceTimer();
+    try { recognitionRef.current?.stop(); } catch { /* noop */ }
+    const transcript = transcriptRef.current.trim();
+    if (transcript) setRecordingResult(gradeTranscript(transcript));
+    else setRecordingResult({ status: "error", msg: "Could not hear you. Please check your microphone and try again." });
+    setRecording(false);
+  }
+
   function startRecording() {
     window.speechSynthesis.cancel();
     setSpeaking(false);
@@ -2770,39 +2806,66 @@ function SpeakingPanel({ user }) {
     }
     const recognition = new SpeechRecognition();
     recognition.lang = "de-DE";
-    recognition.interimResults = false;
+    // Keep listening across pauses instead of ending at the first silence, and
+    // use interim results so an ongoing utterance keeps the pause timer alive.
+    recognition.continuous = true;
+    recognition.interimResults = true;
     recognition.maxAlternatives = 1;
     recognitionRef.current = recognition;
+    transcriptRef.current = "";
+    finishingRef.current = false;
     setRecording(true);
     setRecordingResult({ status: "listening" });
 
+    // Any speech activity resets the 8-second pause window. If it elapses with
+    // no new speech, we finish and grade what we have.
+    const armSilenceTimer = () => {
+      clearSilenceTimer();
+      silenceTimerRef.current = setTimeout(finishRecording, PAUSE_MS);
+    };
+    armSilenceTimer();
+
     recognition.onresult = (event) => {
-      const transcript = event.results[0][0].transcript.toLowerCase().trim();
-      const target = current.de.toLowerCase().trim();
-      // Simple similarity — count matching words
-      const targetWords = target.split(/\s+/);
-      const spokenWords = transcript.split(/\s+/);
-      const matchCount = targetWords.filter(w => spokenWords.includes(w)).length;
-      const pct = Math.round((matchCount / targetWords.length) * 100);
-      let grade, color;
-      if (pct >= 85) { grade = "Excellent! 🎉"; color = "#16a34a"; }
-      else if (pct >= 60) { grade = "Good! Keep practising 👍"; color = "#ca8a04"; }
-      else { grade = "Try again — listen carefully first 🔁"; color = "#dc2626"; }
-      setRecordingResult({ status: "done", transcript, pct, grade, color });
-      setRecording(false);
+      let finalChunk = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) finalChunk += event.results[i][0].transcript + " ";
+      }
+      if (finalChunk) transcriptRef.current += finalChunk;
+      // Interim or final — the person is still talking, so reset the pause window.
+      armSilenceTimer();
     };
-    recognition.onerror = () => {
-      setRecordingResult({ status: "error", msg: "Could not hear you. Please check your microphone and try again." });
-      setRecording(false);
+    recognition.onerror = (e) => {
+      const err = e?.error;
+      // A silence gap reports 'no-speech'/'aborted'; don't discard a valid
+      // partial answer — let the pause timer or Stop decide. Only a genuine
+      // mic/permission failure ends things immediately.
+      if (err === "not-allowed" || err === "service-not-allowed" || err === "audio-capture") {
+        finishingRef.current = true;
+        clearSilenceTimer();
+        setRecordingResult({ status: "error", msg: "Microphone unavailable. Please allow mic access and try again." });
+        setRecording(false);
+      }
     };
-    recognition.onend = () => setRecording(false);
-    recognition.start();
+    recognition.onend = () => {
+      // Chrome stops on its own after a short silence even with continuous=true.
+      // Restart so the learner can keep talking, until the 8s pause window ends.
+      if (!finishingRef.current) {
+        try { recognition.start(); } catch { /* transient; pause timer still guards */ }
+      }
+    };
+    try { recognition.start(); } catch { /* noop */ }
   }
 
   function stopRecording() {
-    recognitionRef.current?.stop();
-    setRecording(false);
+    finishRecording();
   }
+
+  // Tidy up the recognizer and pending timer if the view unmounts mid-recording.
+  useEffect(() => () => {
+    finishingRef.current = true;
+    clearSilenceTimer();
+    try { recognitionRef.current?.stop(); } catch { /* noop */ }
+  }, []);
 
   function next() { window.speechSynthesis.cancel(); setSpeaking(false); setCurrentIdx(i => (i+1) % sentences.length); }
   function prev() { window.speechSynthesis.cancel(); setSpeaking(false); setCurrentIdx(i => (i-1+sentences.length) % sentences.length); }
@@ -2882,7 +2945,7 @@ function SpeakingPanel({ user }) {
           {/* Recording result */}
           {recordingResult && recordingResult.status==="listening" && (
             <div style={{background:"#f0fdf4",border:"1.5px solid #86efac",borderRadius:10,padding:"10px 14px",textAlign:"center",fontSize:13,color:"#15803d",fontWeight:600}}>
-              🎙 Listening… speak the German phrase now
+              🎙 Listening… take your time — short pauses are fine. Tap ⏹ Stop when you're done.
             </div>
           )}
           {recordingResult && recordingResult.status==="error" && (
