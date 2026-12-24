@@ -17,10 +17,15 @@ const LOGO_PATH = "testbook-logo.png"
 
 // Registered entity + address for the header/footer. The floor number is
 // intentionally omitted — the address starts from the building number.
+// Customer-facing brand is "Testbook Global"; the registered legal entity is kept
+// as a small sub-line on the header/footer and remains the entity of record.
+const BRAND_NAME = 'TESTBOOK GLOBAL'
+const LEGAL_SUB = 'A brand of Testbook Edu Solutions Private Limited'
 const COMPANY = 'TESTBOOK EDU SOLUTIONS PRIVATE LIMITED'
 const ADDR1 = 'No. D-8, Sector-3, Noida'
 const ADDR2 = 'GautamBuddh Nagar, Uttar Pradesh - 201301'
 const ADDR_FOOT = 'No. D-8, Sector-3, Noida, GautamBuddh Nagar, Uttar Pradesh - 201301'
+const FOOT_LINE = `${BRAND_NAME} · ${LEGAL_SUB}`
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -40,8 +45,8 @@ interface Fonts { reg: PDFFont; bold: PDFFont }
 type Seg = { t: string; b?: boolean }
 
 const S = (v: unknown): string => String(v ?? '')
-  .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
-  .replace(/…/g, '...').replace(/ /g, ' ')
+  .replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"')
+  .replace(/\u2026/g, '...').replace(/\u00A0/g, ' ')
 const inr = (v: number) => `Rs. ${Math.round(v).toLocaleString('en-IN')}`
 const fdate = (v: string | null | undefined): string => {
   if (!v) return '-'
@@ -112,23 +117,24 @@ class PDFBuilder {
       // Fit the logo inside a fixed box (aspect-preserved) so any shape — a wide
       // wordmark or a square/stacked lockup — sits cleanly in the header without
       // overlapping the title below.
-      const maxW = 120, maxH = 36
+      const maxW = 160, maxH = 46
       const sc = Math.min(maxW / this.logo.width, maxH / this.logo.height)
       const lw = this.logo.width * sc, lh = this.logo.height * sc
-      p.drawImage(this.logo, { x: LM, y: 806 - lh, width: lw, height: lh })
+      p.drawImage(this.logo, { x: LM, y: 808 - lh, width: lw, height: lh })
     } else {
       // Vector fallback wordmark (used only until testbook-logo.png is uploaded)
       p.drawText('testbook', { x: LM, y: 783, size: 22, font: this.fonts.bold, color: BRAND })
     }
-    p.drawText(COMPANY, { x: rx - this.fonts.bold.widthOfTextAtSize(COMPANY, 9), y: 799, size: 9, font: this.fonts.bold, color: NAVY })
-    p.drawText(ADDR1, { x: rx - this.fonts.reg.widthOfTextAtSize(ADDR1, 8), y: 787, size: 8, font: this.fonts.reg, color: MUTED })
-    p.drawText(ADDR2, { x: rx - this.fonts.reg.widthOfTextAtSize(ADDR2, 8), y: 776, size: 8, font: this.fonts.reg, color: MUTED })
-    p.drawLine({ start: { x: LM, y: 766 }, end: { x: rx, y: 766 }, thickness: 1.4, color: BRAND })
+    p.drawText(BRAND_NAME, { x: rx - this.fonts.bold.widthOfTextAtSize(BRAND_NAME, 10.5), y: 800, size: 10.5, font: this.fonts.bold, color: NAVY })
+    p.drawText(LEGAL_SUB, { x: rx - this.fonts.reg.widthOfTextAtSize(LEGAL_SUB, 6.5), y: 790, size: 6.5, font: this.fonts.reg, color: MUTED })
+    p.drawText(ADDR1, { x: rx - this.fonts.reg.widthOfTextAtSize(ADDR1, 8), y: 780, size: 8, font: this.fonts.reg, color: MUTED })
+    p.drawText(ADDR2, { x: rx - this.fonts.reg.widthOfTextAtSize(ADDR2, 8), y: 769, size: 8, font: this.fonts.reg, color: MUTED })
+    p.drawLine({ start: { x: LM, y: 760 }, end: { x: rx, y: 760 }, thickness: 1.4, color: BRAND })
   }
   drawFooter() {
     const p = this.page
     p.drawLine({ start: { x: LM, y: 66 }, end: { x: A4W - RM, y: 66 }, thickness: 0.8, color: BRAND })
-    p.drawText(COMPANY, { x: (A4W - this.fonts.bold.widthOfTextAtSize(COMPANY, 7.5)) / 2, y: 52, size: 7.5, font: this.fonts.bold, color: NAVY })
+    p.drawText(FOOT_LINE, { x: (A4W - this.fonts.bold.widthOfTextAtSize(FOOT_LINE, 7)) / 2, y: 52, size: 7, font: this.fonts.bold, color: NAVY })
     p.drawText(ADDR_FOOT, { x: (A4W - this.fonts.reg.widthOfTextAtSize(ADDR_FOOT, 7)) / 2, y: 42, size: 7, font: this.fonts.reg, color: MUTED })
   }
   newPage() {
@@ -162,12 +168,12 @@ function buildLetterPages(b: PDFBuilder, a: Record<string, unknown>) {
   if (a.candidate_phone) { b.page.drawText(S(a.candidate_phone), { x: LM, y, size: 10, font: b.fonts.reg, color: BLACK }); y -= 15 }
   y -= 5
   b.page.drawText(`Dear ${cname},`, { x: LM, y, size: 10.5, font: b.fonts.reg, color: BLACK }); y -= 20
-  y = b.block([{ t: 'We are delighted to inform you that you have been successfully enrolled in the ' }, { t: 'German Language Programme (A1–B2)', b: true }, { t: ' at ' }, { t: 'Testbook Edu Solutions', b: true }, { t: '. This programme is designed specifically for nursing professionals aspiring to build a rewarding career in Germany. We warmly welcome you and extend our heartiest congratulations on this life-changing decision.' }], 10.5, LM, y, CW, 15); y -= 10
+  y = b.block([{ t: 'We are delighted to inform you that you have been successfully enrolled in the ' }, { t: 'German Language Programme (A1–B2)', b: true }, { t: ' at ' }, { t: 'Testbook Global', b: true }, { t: '. This programme is designed specifically for nursing professionals aspiring to build a rewarding career in Germany. We warmly welcome you and extend our heartiest congratulations on this life-changing decision.' }], 10.5, LM, y, CW, 15); y -= 10
   y = b.block([{ t: "Germany's healthcare sector is one of the most respected in the world — offering competitive salaries, world-class infrastructure, and a deeply fulfilling work environment where nursing professionals are genuinely valued. With our AI-powered platform, expert faculty, and a dedicated support team, you are in excellent hands. You are not just learning a language — " }, { t: 'you are building a future.', b: true }], 10.5, LM, y, CW, 15); y -= 10
   y = b.block([{ t: 'To get started, your dedicated Success Manager ' }, { t: 'Mr. Amit', b: true }, { t: ' will reach out to schedule your welcome onboarding call — covering KYC verification, batch selection, and getting set up on ' }, { t: 'GC Buddy AI', b: true }, { t: '. Your counsellor ' }, { t: bd, b: true }, { t: ' also remains available for any enrolment queries.' }], 10.5, LM, y, CW, 15); y -= 18
   b.page.drawText('Warm regards,', { x: LM, y, size: 10.5, font: b.fonts.reg, color: BLACK }); y -= 24
   b.page.drawText('Student Success Team', { x: LM, y, size: 11, font: b.fonts.bold, color: BLACK }); y -= 15
-  b.page.drawText('Testbook Edu Solutions', { x: LM, y, size: 10, font: b.fonts.reg, color: MUTED }); y -= 13
+  b.page.drawText('Testbook Global', { x: LM, y, size: 10, font: b.fonts.reg, color: MUTED }); y -= 13
   b.page.drawText(EMAIL, { x: LM, y, size: 10, font: b.fonts.reg, color: MUTED })
 
   // Page 2 — next steps
@@ -238,7 +244,7 @@ function buildReceiptPages(b: PDFBuilder, a: Record<string, unknown>) {
   // Thank-you acknowledgement (programme name mirrors the Admission Letter)
   const thankSegs: Seg[] = [
     { t: 'Thank you for your payment towards the ' }, { t: 'German Language Programme (A1-B2)', b: true },
-    { t: ' at Testbook Edu Solutions. We gratefully acknowledge receipt of ' }, { t: inr(paid), b: true },
+    { t: ' at Testbook Global. We gratefully acknowledge receipt of ' }, { t: inr(paid), b: true },
     { t: ' and warmly welcome you to the programme. We look forward to supporting you on your journey to a nursing career in Germany.' },
   ]
   const thankLines = mixedWrap(thankSegs, b.fonts, 9.5, CW - 16)
@@ -269,11 +275,11 @@ function buildReceiptPages(b: PDFBuilder, a: Record<string, unknown>) {
   const notes: Array<{ head: string; segs: Seg[] }> = []
   // EMI-specific notes only apply when the candidate is on a Testbook EMI plan.
   if (!a.full_payment && balance > 0) {
-    notes.push({ head: 'How Your EMI is Processed', segs: [{ t: 'For EMIs processed directly by Testbook Edu Solutions, your monthly instalment of ' }, { t: inr(emi_pm), b: true }, { t: ' is automatically deducted from your registered bank account on the ' }, { t: `${emiOrd} of each month`, b: true }, { t: ', via the auto-debit / NACH mandate set up at the time of enrolment. You do not need to initiate any payment manually — simply keep sufficient funds available. (EMIs financed through a partner lender instead follow that lender\'s own schedule — see the Partner Loan note below.)' }] })
-    notes.push({ head: 'Maintain Sufficient Bank Balance', segs: [{ t: 'Please ensure your account holds at least ' }, { t: inr(emi_pm), b: true }, { t: ` on or before the ${emiOrd} of every month. Insufficient balance will result in a failed transaction. Banks typically levy a dishonour charge of Rs. 300-800 per failed attempt. Testbook Edu Solutions bears no responsibility for such bank charges. Repeated failures may also impact your CIBIL credit score.` }] })
+    notes.push({ head: 'How Your EMI is Processed', segs: [{ t: 'For EMIs processed directly by Testbook Global, your monthly instalment of ' }, { t: inr(emi_pm), b: true }, { t: ' is automatically deducted from your registered bank account on the ' }, { t: `${emiOrd} of each month`, b: true }, { t: ', via the auto-debit / NACH mandate set up at the time of enrolment. You do not need to initiate any payment manually — simply keep sufficient funds available. (EMIs financed through a partner lender instead follow that lender\'s own schedule — see the Partner Loan note below.)' }] })
+    notes.push({ head: 'Maintain Sufficient Bank Balance', segs: [{ t: 'Please ensure your account holds at least ' }, { t: inr(emi_pm), b: true }, { t: ` on or before the ${emiOrd} of every month. Insufficient balance will result in a failed transaction. Banks typically levy a dishonour charge of Rs. 300-800 per failed attempt. Testbook Global bears no responsibility for such bank charges. Repeated failures may also impact your CIBIL credit score.` }] })
     notes.push({ head: 'Failed EMI — Consequences & Reinstatement', segs: [{ t: 'A failed EMI deduction will result in the ' }, { t: 'immediate suspension of your access', b: true }, { t: ' to the GC Buddy AI platform and all live classes. Access is reinstated only upon recovery of the overdue amount. To clear a failed EMI, contact your Success Manager Mr. Amit at ' + SUPPORT_PHONE + ' or ' }, { t: EMAIL, b: true }, { t: '. Persistent non-payment beyond 30 days may lead to permanent termination of enrolment without refund.' }] })
     notes.push({ head: 'EMI Tenure Extension — 18 or 24 Months', segs: [{ t: `If your current ${n_emi}-month EMI schedule feels stretched, you may extend your tenure to ` }, { t: '18 or 24 months', b: true }, { t: " through our partner lending institutions, subject to your credit score and the lender's eligibility. A longer tenure reduces your monthly instalment while increasing total interest payable. This must be requested before your 2nd EMI deduction date." }] })
-    notes.push({ head: 'Partner Loan — Disclaimer of Liability', segs: [{ t: 'If you avail financing through any partner institution (NBFC / co-lending partner), the loan agreement, repayment schedule, interest rates and all obligations are strictly between you and the lender. ' }, { t: 'Testbook Edu Solutions bears absolutely no liability', b: true }, { t: ' for loan-related disputes, interest charges, penalties, credit-score impact, or any legal action by the lender. Read all loan documents carefully before signing.' }] })
+    notes.push({ head: 'Partner Loan — Disclaimer of Liability', segs: [{ t: 'If you avail financing through any partner institution (NBFC / co-lending partner), the loan agreement, repayment schedule, interest rates and all obligations are strictly between you and the lender. ' }, { t: 'Testbook Global bears absolutely no liability', b: true }, { t: ' for loan-related disputes, interest charges, penalties, credit-score impact, or any legal action by the lender. Read all loan documents carefully before signing.' }] })
   }
   // Non-refundability applies to the amount actually paid on this receipt.
   notes.push({ head: 'Fee Non-Refundability', segs: [{ t: 'The amount paid on this receipt — ' }, { t: inr(paid), b: true }, { t: ' — is ' }, { t: 'strictly non-refundable', b: true }, { t: ' under any circumstances, including change of mind, inability to attend, personal emergencies, relocation, or medical conditions.' }] })
@@ -330,7 +336,7 @@ function buildPaymentReceiptPages(
   const thankSegs: Seg[] = [
     { t: 'Thank you. We gratefully acknowledge receipt of ' }, { t: inr(amount), b: true }, { t: ' ' },
     ...(ack[mode] ?? ack.other),
-    { t: 'German Language Programme (A1-B2)', b: true }, { t: ' at Testbook Edu Solutions.' },
+    { t: 'German Language Programme (A1-B2)', b: true }, { t: ' at Testbook Global.' },
   ]
   const thankLines = mixedWrap(thankSegs, b.fonts, 9.5, CW - 16)
   const thankH = thankLines.length * 13 + 12
@@ -356,7 +362,7 @@ function buildPaymentReceiptPages(
   const notes: Array<{ head: string; segs: Seg[] }> = []
   if (pr.note) notes.push({ head: 'Note', segs: [{ t: S(pr.note) }] })
   if (financing === 'partner_loan') {
-    notes.push({ head: 'Partner Loan Financing', segs: [{ t: 'The balance of your programme fee is financed through a partner lending institution (NBFC / co-lending partner). The loan agreement, repayment schedule, interest rates and all obligations are strictly between you and the lender. ' }, { t: 'Testbook Edu Solutions bears no liability', b: true }, { t: ' for loan-related disputes, interest, penalties or credit-score impact.' }] })
+    notes.push({ head: 'Partner Loan Financing', segs: [{ t: 'The balance of your programme fee is financed through a partner lending institution (NBFC / co-lending partner). The loan agreement, repayment schedule, interest rates and all obligations are strictly between you and the lender. ' }, { t: 'Testbook Global bears no liability', b: true }, { t: ' for loan-related disputes, interest, penalties or credit-score impact.' }] })
   } else if (mode === 'emi_installment') {
     notes.push({ head: 'EMI Continuity', segs: [{ t: 'This receipt confirms one monthly instalment. Please continue to maintain sufficient balance in your registered account for the remaining instalments. A failed deduction may suspend platform access until the overdue amount is cleared.' }] })
   }
@@ -468,7 +474,7 @@ Deno.serve(async (req: Request) => {
           to: [toEmail],
           subject,
           attachments: [{ filename: fileName, content: b64 }],
-          html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#222"><div style="background:#153b72;padding:24px 32px;border-radius:8px 8px 0 0"><h2 style="color:#fff;margin:0;font-size:20px">Testbook Edu Solutions</h2><p style="color:#a8c4e8;margin:4px 0 0;font-size:13px">${docLabel}</p></div><div style="background:#f7f8fa;padding:28px 32px;border-radius:0 0 8px 8px;border:1px solid #e2e5ea;border-top:none"><p style="margin:0 0 12px">Dear <strong>${cname}</strong>,</p><p style="margin:0 0 16px">Your <strong>${docLabel}</strong> is attached to this email as a PDF. Please keep it for your records.</p><p style="margin:0 0 8px"><strong>Roll Number:</strong> ${roll}</p><p style="margin:0 0 24px">For any queries, reply to this email or write to <a href="mailto:support.gc@testbook.com">support.gc@testbook.com</a>.</p><p style="margin:0;color:#666;font-size:12px">— Student Success Team, Testbook Edu Solutions</p></div></div>`,
+          html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#222"><div style="background:#153b72;padding:24px 32px;border-radius:8px 8px 0 0"><h2 style="color:#fff;margin:0;font-size:20px">Testbook Global</h2><p style="color:#a8c4e8;margin:4px 0 0;font-size:13px">${docLabel}</p></div><div style="background:#f7f8fa;padding:28px 32px;border-radius:0 0 8px 8px;border:1px solid #e2e5ea;border-top:none"><p style="margin:0 0 12px">Dear <strong>${cname}</strong>,</p><p style="margin:0 0 16px">Your <strong>${docLabel}</strong> is attached to this email as a PDF. Please keep it for your records.</p><p style="margin:0 0 8px"><strong>Roll Number:</strong> ${roll}</p><p style="margin:0 0 24px">For any queries, reply to this email or write to <a href="mailto:support.gc@testbook.com">support.gc@testbook.com</a>.</p><p style="margin:0;color:#666;font-size:12px">— Student Success Team, Testbook Global</p></div></div>`,
         }),
       })
       emailStatus = emailRes.ok ? 'sent' : `failed:${emailRes.status}`
